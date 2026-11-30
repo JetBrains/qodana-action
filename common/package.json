@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/JetBrains/qodana-cli.git"
+    "url": "git+https://github.com/JetBrains/qodana-action.git"
   },
   "scripts": {
     "test": "jest --config jest.config.js"
