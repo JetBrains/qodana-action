@@ -94,14 +94,14 @@ The component published at [gitlab.com/qodana/qodana](https://gitlab.com/qodana/
 
 Files in `gitlab-component/component/` contain `{{NAME}}` placeholders, filled in on publishing:
 
-| Placeholder         | Published to `main`                                         | Published as a release `vX.Y.Z`    |
-|---------------------|-------------------------------------------------------------|------------------------------------|
-| `{{SCRIPT_URL}}`    | `qodana-gitlab.js` at the last commit that changed it       | `qodana-gitlab.js` at the tag      |
-| `{{SCRIPT_SHA256}}` | its SHA-256, verified by the component before running it    | the same                           |
-| `{{SCRIPT_REF}}`    | `main`, for a link to the script on GitHub                  | the tag `vX.Y.Z`, for the same link |
-| `{{CACHE_PREFIX}}`  | `main`                                                      | `X.Y`                              |
-| `{{VERSION}}`       | `version` in [common/cli.json](common/cli.json)             | `X.Y.Z` from the tag               |
-| `{{MINOR_VERSION}}` | `X.Y` of `{{VERSION}}`                                      | `X.Y`                              |
+| Placeholder         | Published to `main`                                         | Published as a release `vX.Y.Z`     | Published to `dev/<branch>`        |
+|---------------------|-------------------------------------------------------------|-------------------------------------|------------------------------------|
+| `{{SCRIPT_URL}}`    | `qodana-gitlab.js` at the last commit that changed it       | `qodana-gitlab.js` at the tag       | `qodana-gitlab.js` at the head     |
+| `{{SCRIPT_SHA256}}` | its SHA-256, verified by the component before running it    | the same                            | the same                           |
+| `{{SCRIPT_REF}}`    | `main`, for a link to the script on GitHub                  | the tag `vX.Y.Z`, for the same link | the head commit, for the same link |
+| `{{CACHE_PREFIX}}`  | `main`                                                      | `X.Y`                               | `dev`                              |
+| `{{VERSION}}`       | `version` in [common/cli.json](common/cli.json)             | `X.Y.Z` from the tag                | as for `main`                      |
+| `{{MINOR_VERSION}}` | `X.Y` of `{{VERSION}}`                                      | `X.Y`                               | as for `main`                      |
 
 Rendering is strict: a placeholder without a value, a value no file uses, or braces left after rendering fail the
 publishing job and the tests. A new placeholder needs a value in
@@ -124,6 +124,13 @@ description.
   tags `vX.Y.Z` and `vX.Y` to the GitLab project in one atomic push. `vX.Y.Z` is never overwritten: a rerun with the
   same content does nothing, different content fails. `vX.Y` moves to every new release. A patch older than an
   already published one of its line fails.
+- **Dev**: the `gitlab-dev-release` job of [`node`](.github/workflows/node.yml) renders the head of every branch
+  it runs for and force-pushes it to `dev/<branch>` of the separate project
+  [qodana/qodana-dev](https://gitlab.com/qodana/qodana-dev), on top of its `main`. Pull requests from forks and
+  runs triggered by GitHub App bots such as Dependabot are skipped. To test the component of a branch, include
+  `component: $CI_SERVER_FQDN/qodana/qodana-dev/qodana-gitlab-ci@dev/<branch>`. Branches of closed pull requests
+  are not deleted. The dev project is separate because a pull request runs its own code with the deploy key, and a
+  write key to qodana/qodana could move its unprotected `vX.Y` tags.
 
 #### Access to the GitLab project
 
@@ -136,6 +143,9 @@ The jobs push over SSH with a deploy key of the GitLab project:
 - a deploy key is bound to the account that created it: GitLab rejects it if the account is blocked, and pushes to
   the protected `main` and `v*.*.*` tags fail if the account is no longer a member of the project.
   Replace the key before removing its creator from the group.
+
+The `gitlab-dev-release` job pushes to qodana/qodana-dev the same way, with its own deploy key in the
+`GITLAB_DEPLOY_KEY` secret of the `gitlab-dev` environment, whose deployment rules must allow all branches.
 
 Protection rules of the GitLab project:
 
