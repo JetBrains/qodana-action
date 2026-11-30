@@ -2,7 +2,7 @@ name: 'Release'
 on:
   push:
     tags:
-      - '*'
+      - 'v*'
 permissions:
   contents: write
 
@@ -48,6 +48,26 @@ jobs:
           gh release create $TAG_NAME --title "$TAG_NAME" -F changelog.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # Publishes gitlab-component/component/ as the tags vX.Y.Z and vX.Y of the GitLab component project. Independent of the
+  # other jobs: the component downloads the script from raw.githubusercontent.com, not from the GitHub release.
+  # Rerunnable; See the GitLab section of CONTRIBUTING.md.
+  gitlab:
+    runs-on: ubuntu-latest
+    environment: gitlab-component
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - name: Publish to GitLab
+        run: node gitlab-component/dist/publish-component.js release "$GITHUB_REF_NAME"
+        env:
+          GITLAB_DEPLOY_KEY: ${{ secrets.GITLAB_DEPLOY_KEY }}
   azure:
     runs-on: ubuntu-latest
     steps:

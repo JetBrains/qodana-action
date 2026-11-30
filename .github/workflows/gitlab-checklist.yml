@@ -1,0 +1,61 @@
+# Requires the "GitLab component" checklist item of the pull request template to be ticked when a pull request
+# changes gitlab/ or gitlab-component/: the component inputs, the default configuration and the docs need a human check.
+# Always triggered, so that the required check is never left pending: a workflow skipped by `paths` would be.
+# To satisfy the check, edit the pull request description: rerunning the job reuses the old description.
+name: 'GitLab checklist'
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      gitlab: ${{ steps.filter.outputs.gitlab }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            gitlab:
+            - "gitlab/**"
+            - "gitlab-component/**"
+
+  gitlab-checklist:
+    needs: [changes]
+    # runs even if `changes` failed: a skipped required job would count as passed
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the GitLab checklist item
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          GITLAB_CHANGED: ${{ needs.changes.outputs.gitlab }}
+          AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+          # never interpolate the description into the script
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "::error::Could not detect changes in gitlab/ or gitlab-component/ (job 'changes': $CHANGES_RESULT)"
+            exit 1
+          fi
+          if [ "$GITLAB_CHANGED" != "true" ]; then
+            echo "No changes in gitlab/ or gitlab-component/"
+            exit 0
+          fi
+          if [ "$AUTHOR_TYPE" = "Bot" ]; then
+            echo "Opened by a bot, not checked"
+            exit 0
+          fi
+          # must match the line in .github/pull_request_template.md
+          item='**Required** for changes in `gitlab/` or `gitlab-component/`: I have checked that the GitLab component inputs, the default configuration and the docs are up to date.'
+          if printf '%s\n' "$PR_BODY" | tr -d '\r' | grep -qxF -e "- [x] $item" -e "- [X] $item"; then
+            echo "The GitLab checklist item is ticked"
+          else
+            echo "::error::This pull request changes gitlab/ or gitlab-component/. Tick this item in the pull request description: $item"
+            exit 1
+          fi

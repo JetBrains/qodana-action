@@ -1,0 +1,440 @@
+# yaml-language-server: $schema=https://gitlab.com/gitlab-org/gitlab/-/raw/master/app/assets/javascripts/editor/schema/ci.json
+spec:
+  inputs:
+    stage:
+      description: CI stage on which qodana task should be executed
+      type: string
+      default: test
+    job-name:
+      description: A Qodana job name. Could be used to customize appearance or to run several Qodana jobs in the same pipeline
+      type: string
+      default: qodana
+    args:
+      description: Additional [Qodana CLI scan command](https://github.com/jetbrains/qodana-cli#scan) arguments, split the arguments with commas (,), for example -i,frontend,--print-problems. Optional.
+      type: string
+      default: ""
+    results-dir:
+      description: Directory to store the analysis results relative to project root directory. Optional.
+      type: string
+      default: ".qodana/results"
+    cache-dir:
+      description: Directory to store Qodana cache relative to project root directory. Optional.
+      type: string
+      default: ".qodana/cache"
+    upload-result:
+      description: Upload Qodana results (SARIF, other artifacts, logs) as an artifact to the job. Optional.
+      type: boolean
+      default: false
+    artifact-name:
+      description: Specify Qodana results artifact name, used for results uploading. Optional.
+      type: string
+      default: Qodana report
+    use-caches:
+      description: Utilize GitLab caches. Optional
+      type: boolean
+      default: true
+    mr-mode:
+      description: Analyze ONLY changed files in a merge request. Optional.
+      type: boolean
+      default: true
+    post-mr-comment:
+      description: Post a comment with the Qodana results summary to the merge request. Optional.
+      type: boolean
+      default: true
+    push-fixes:
+      description: Push Qodana fixes to the repository. Can be none, branch to push into the current branch, or merge-request. Optional.
+      type: string
+      default: "none"
+    commit-message:
+      description: Commit message used when quick-fixes applied
+      type: string
+      default: "🤖 Apply quick-fixes by Qodana"
+    code-quality-report:
+      description: Generate code quality report for the pipeline run
+      type: boolean
+      default: true
+    os:
+      description: Used operating system for pipeline run, needed for preconfiguration. Could be 'linux', 'windows' or 'mac'
+      type: string
+      default: "linux"
+    image:
+      description: Linux runner only. Debian-based docker image to use for the Qodana analysis. Required to set if Linux is used
+      type: string
+      default: "docker:27.5.1"
+    windows-tags:
+      description: Custom runner tags for Windows jobs. Optional.
+      type: array
+      default:
+        - saas-windows-medium-amd64
+    mac-tags:
+      description: Custom runner tags for macOS jobs. Optional.
+      type: array
+      default:
+        - saas-macos-medium-m1
+---
+.qodana-scan:$[[ inputs.job-name ]]:upload-result:false:code-quality-report:false:
+  extends: null
+
+.qodana-scan:$[[ inputs.job-name ]]:upload-result:true:code-quality-report:false:
+  artifacts:
+    name: $[[ inputs.artifact-name ]]
+    paths:
+      - $QODANA_RESULTS_DIR
+    expose_as: $[[ inputs.artifact-name ]]
+    when: always
+
+.qodana-scan:$[[ inputs.job-name ]]:upload-result:false:code-quality-report:true:
+  artifacts:
+    reports:
+      codequality: $QODANA_RESULTS_DIR/gl-code-quality-report.json
+    when: always
+
+.qodana-scan:$[[ inputs.job-name ]]:upload-result:true:code-quality-report:true:
+  artifacts:
+    name: $[[ inputs.artifact-name ]]
+    paths:
+      - $QODANA_RESULTS_DIR
+    expose_as: $[[ inputs.artifact-name ]]
+    reports:
+      codequality: $QODANA_RESULTS_DIR/gl-code-quality-report.json
+    when: always
+
+.qodana-scan:$[[ inputs.job-name ]]:use-caches:false:
+  extends: null
+
+.qodana-scan:$[[ inputs.job-name ]]:use-caches:true:
+  cache:
+    - key: qodana-{{CACHE_PREFIX}}-$CI_DEFAULT_BRANCH-$CI_COMMIT_REF_SLUG-$CI_PROJECT_PATH_SLUG-
+      fallback_keys:
+        - qodana-{{CACHE_PREFIX}}-$CI_DEFAULT_BRANCH-$CI_PROJECT_PATH_SLUG-
+        - qodana-{{CACHE_PREFIX}}-$CI_PROJECT_PATH_SLUG-
+      paths:
+        - $[[ inputs.cache-dir ]]
+      when: always
+
+.qodana-scan:$[[ inputs.job-name ]]:os:$[[ inputs.os ]]:image:$[[ inputs.image ]]:
+  extends: .qodana-scan:$[[ inputs.job-name ]]:os:$[[ inputs.os ]]
+
+.qodana-scan:$[[ inputs.job-name ]]:os:linux:
+  image:
+    name: $[[ inputs.image ]]
+    entrypoint: [""]
+  script: | # shell
+    set -euo pipefail
+    exec 2>&1
+
+    log() {
+      # bold, cyan
+      printf "\033[1;36m%s\033[0m\n" "$1" >&2
+    }
+
+    log-success() {
+      # bold, green
+      printf "\033[1;32m%s\033[0m\n" "$1" >&2
+    }
+
+    log-error() {
+      # bold, red
+      printf "\033[1;31m%s\033[0m\n" "$1" >&2
+    }
+
+    log-fatal() {
+      log-error "$1"
+      exit 1
+    }
+
+    # Ensure required utilities for node and qodana-action download are installed
+    missing_packages=()
+    command -v curl >/dev/null 2>&1 || missing_packages+=("curl")
+    # need xz-utils only for node download
+    command -v node >/dev/null 2>&1 || command -v xz >/dev/null 2>&1 || missing_packages+=("xz-utils")
+    command -v git >/dev/null 2>&1 || missing_packages+=("git")
+
+    if [ "${#missing_packages[@]}" != "0" ]; then
+      echo "Installing required packages: ${missing_packages[@]}"
+      apt-get update
+      apt-get install -y "${missing_packages[@]}"
+    fi
+
+    # Setup Node.js: a previously installed pinned version, the image's one, or a fresh verified download.
+    # Each version is installed into its own directory, so a version bump installs a new one.
+    # The checksums are those of nodejs.org/dist/v<NODE_VERSION>/SHASUMS256.txt: update them with NODE_VERSION.
+    NODE_VERSION="24.11.1"
+    case "$(uname -m)" in
+      x86_64)
+        NODE_ARCH="x64"
+        NODE_SHA256="60e3b0a8500819514aca603487c254298cd776de0698d3cd08f11dba5b8289a8"
+        ;;
+      aarch64)
+        NODE_ARCH="arm64"
+        NODE_SHA256="6b0863fb9f627bf4a6c5948dce1de4398174a2e05dbe717503d828e211ca01f0"
+        ;;
+      *)
+        NODE_ARCH=""
+        NODE_SHA256=""
+        ;;
+    esac
+    NODE_NAME="node-v${NODE_VERSION}-linux-${NODE_ARCH}"
+    NODE_DIR="$QODANA_DEPS_DIR/$NODE_NAME"
+    export PATH="$NODE_DIR/bin:$PATH"
+
+    if ! command -v node >/dev/null 2>&1; then
+      if [ -z "$NODE_ARCH" ]; then
+        log-fatal "ERROR: Node.js not found and no Node.js build is pinned for architecture $(uname -m). Use an image with Node.js installed"
+      fi
+
+      echo "Node.js not found. Downloading Node.js ${NODE_VERSION} (${NODE_ARCH})..."
+      mkdir -p "$QODANA_DEPS_DIR"
+      NODE_TMP=$(mktemp -d "$QODANA_DEPS_DIR/.node.XXXXXX")
+      NODE_URL="https://nodejs.org/dist/v${NODE_VERSION}/${NODE_NAME}.tar.xz"
+
+      if ! curl -fsSL "$NODE_URL" -o "$NODE_TMP/node.tar.xz"; then
+        rm -rf "$NODE_TMP"
+        log-fatal "ERROR: Failed to download Node.js from $NODE_URL"
+      fi
+
+      actual_sha256=$(sha256sum "$NODE_TMP/node.tar.xz" | cut -d' ' -f1)
+      if [ "$actual_sha256" != "$NODE_SHA256" ]; then
+        rm -rf "$NODE_TMP"
+        log-fatal "ERROR: Checksum mismatch for $NODE_URL: expected $NODE_SHA256, got $actual_sha256"
+      fi
+
+      if ! tar -xJf "$NODE_TMP/node.tar.xz" -C "$NODE_TMP"; then
+        rm -rf "$NODE_TMP"
+        log-fatal "ERROR: Failed to extract Node.js"
+      fi
+
+      # -T never moves into an existing directory: if a concurrent job installed the same version first,
+      # the rename fails and its installation is used.
+      mv -T "$NODE_TMP/$NODE_NAME" "$NODE_DIR" 2>/dev/null || true
+      rm -rf "$NODE_TMP"
+
+      if ! command -v node >/dev/null 2>&1; then
+        log-fatal "ERROR: Node.js installation failed"
+      fi
+
+      log-success "Node.js $(node --version) installed successfully"
+    else
+      log-success "Using Node.js $(node --version) from $(command -v node)"
+    fi
+
+    # Download the Qodana action script once per checksum, verify it on every use
+    SCRIPT_PATH="$QODANA_DEPS_DIR/qodana-gitlab-$QODANA_SCRIPT_SHA256.js"
+
+    if [ ! -f "$SCRIPT_PATH" ] || [ "$(sha256sum "$SCRIPT_PATH" | cut -d' ' -f1)" != "$QODANA_SCRIPT_SHA256" ]; then
+      echo "Downloading Qodana action script from $QODANA_SCRIPT_ARTIFACT_URL..."
+      mkdir -p "$QODANA_DEPS_DIR"
+      SCRIPT_TMP=$(mktemp "$QODANA_DEPS_DIR/.qodana-gitlab.XXXXXX")
+
+      if ! curl -fsSL "$QODANA_SCRIPT_ARTIFACT_URL" -o "$SCRIPT_TMP"; then
+        rm -f "$SCRIPT_TMP"
+        log-fatal "ERROR: Failed to download Qodana action script from $QODANA_SCRIPT_ARTIFACT_URL"
+      fi
+
+      actual_sha256=$(sha256sum "$SCRIPT_TMP" | cut -d' ' -f1)
+      if [ "$actual_sha256" != "$QODANA_SCRIPT_SHA256" ]; then
+        rm -f "$SCRIPT_TMP"
+        log-fatal "ERROR: Checksum mismatch for $QODANA_SCRIPT_ARTIFACT_URL: expected $QODANA_SCRIPT_SHA256, got $actual_sha256"
+      fi
+
+      # mktemp creates the file readable by its owner only; jobs running as other users share the cache
+      chmod 644 "$SCRIPT_TMP"
+      # rename replaces the target atomically; a concurrent job can only have written the same verified content
+      mv -f "$SCRIPT_TMP" "$SCRIPT_PATH"
+      log-success "Qodana action script downloaded and verified"
+    fi
+
+    log "→ Running Qodana analysis..."
+    exec node "$SCRIPT_PATH"
+
+.qodana-scan:$[[ inputs.job-name ]]:os:linux:image:docker:27.5.1:
+  image: docker:27.5.1
+  services:
+    - docker:27.5.1-dind
+  variables:
+    QODANA_GITLAB_CONTAINER: true
+  script: |
+    set -euo pipefail
+
+    log-error() {
+      # bold, red
+      printf "\033[1;31m%s\033[0m\n" "$1" >&2
+    }
+    log-error "WARNING: Since 2026.1, in case of linux execution, the input 'image' is required to set. Use one of the jetbrains/qodana-<linter> images or your custom docker image. As an alternative, you can specify different os: 'windows' or 'mac'."
+    log-error "The docker in docker execution will be removed in 2027.1 version"
+    apk add --no-cache nodejs git bash curl
+    mkdir -p "$QODANA_DEPS_DIR"
+
+    # Download the Qodana action script once per checksum, verify it on every use
+    SCRIPT_PATH="$QODANA_DEPS_DIR/qodana-gitlab-$QODANA_SCRIPT_SHA256.js"
+    if [ ! -f "$SCRIPT_PATH" ] || [ "$(sha256sum "$SCRIPT_PATH" | cut -d' ' -f1)" != "$QODANA_SCRIPT_SHA256" ]; then
+      SCRIPT_TMP=$(mktemp "$QODANA_DEPS_DIR/.qodana-gitlab.XXXXXX")
+      if ! curl -fsSL "$QODANA_SCRIPT_ARTIFACT_URL" -o "$SCRIPT_TMP"; then
+        rm -f "$SCRIPT_TMP"
+        log-error "ERROR: Failed to download Qodana action script from $QODANA_SCRIPT_ARTIFACT_URL"
+        exit 1
+      fi
+      actual_sha256=$(sha256sum "$SCRIPT_TMP" | cut -d' ' -f1)
+      if [ "$actual_sha256" != "$QODANA_SCRIPT_SHA256" ]; then
+        rm -f "$SCRIPT_TMP"
+        log-error "ERROR: Checksum mismatch for $QODANA_SCRIPT_ARTIFACT_URL: expected $QODANA_SCRIPT_SHA256, got $actual_sha256"
+        exit 1
+      fi
+      # mktemp creates the file readable by its owner only; jobs running as other users share the cache
+      chmod 644 "$SCRIPT_TMP"
+      # rename replaces the target atomically; a concurrent job can only have written the same verified content
+      mv -f "$SCRIPT_TMP" "$SCRIPT_PATH"
+    fi
+
+    node "$SCRIPT_PATH"
+
+.qodana-scan:$[[ inputs.job-name ]]:os:windows:
+  tags:
+    $[[ inputs.windows-tags ]]
+  script: | # powershell
+    $ErrorActionPreference = 'Stop'
+    $PSNativeCommandUseErrorActionPreference = $true
+
+    # Download the Qodana action script once per checksum, verify it on every use.
+    # Get-FileHash prints uppercase hex; -eq compares strings case-insensitively.
+    $depsDir = $env:QODANA_DEPS_DIR
+    $scriptUrl = $env:QODANA_SCRIPT_ARTIFACT_URL
+    $expectedSha256 = $env:QODANA_SCRIPT_SHA256
+    $scriptPath = Join-Path $depsDir "qodana-gitlab-$expectedSha256.js"
+
+    function Test-QodanaScript {
+      (Test-Path -LiteralPath $scriptPath -PathType Leaf) -and
+        ((Get-FileHash -Algorithm SHA256 -LiteralPath $scriptPath).Hash -eq $expectedSha256)
+    }
+
+    if (-not (Test-QodanaScript)) {
+      Write-Host "Downloading Qodana action script from ${scriptUrl}..."
+      New-Item -ItemType Directory -Path $depsDir -Force | Out-Null
+      $scriptTmp = Join-Path $depsDir ".qodana-gitlab.$([System.IO.Path]::GetRandomFileName())"
+
+      try {
+        Invoke-WebRequest -Uri $scriptUrl -OutFile $scriptTmp
+      } catch {
+        Remove-Item -LiteralPath $scriptTmp -Force -ErrorAction SilentlyContinue
+        Write-Host "ERROR: Failed to download Qodana action script from ${scriptUrl}: $_" -ForegroundColor Red
+        exit 1
+      }
+
+      $actualSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $scriptTmp).Hash
+      if ($actualSha256 -ne $expectedSha256) {
+        Remove-Item -LiteralPath $scriptTmp -Force
+        Write-Host "ERROR: Checksum mismatch for ${scriptUrl}: expected ${expectedSha256}, got ${actualSha256}" -ForegroundColor Red
+        exit 1
+      }
+
+      try {
+        Move-Item -LiteralPath $scriptTmp -Destination $scriptPath -Force
+      } catch {
+        # a concurrent job may have created the file first or still be using it
+        Remove-Item -LiteralPath $scriptTmp -Force -ErrorAction SilentlyContinue
+        if (-not (Test-QodanaScript)) {
+          Write-Host "ERROR: Failed to save Qodana action script to ${scriptPath}: $_" -ForegroundColor Red
+          exit 1
+        }
+      }
+
+      Write-Host "✓ Qodana action script downloaded and verified" -ForegroundColor Green
+    }
+
+    Write-Host "→ Running Qodana analysis..." -ForegroundColor Cyan
+    node $scriptPath
+
+.qodana-scan:$[[ inputs.job-name ]]:os:mac:
+  tags:
+    $[[ inputs.mac-tags ]]
+  script: | # shell
+    set -euo pipefail
+    exec 2>&1
+
+    log() {
+      # bold, cyan
+      printf "\033[1;36m%s\033[0m\n" "$1" >&2
+    }
+
+    log-success() {
+      # bold, green
+      printf "\033[1;32m%s\033[0m\n" "$1" >&2
+    }
+
+    log-error() {
+      # bold, red
+      printf "\033[1;31m%s\033[0m\n" "$1" >&2
+    }
+
+    log-fatal() {
+      log-error "$1"
+      exit 1
+    }
+
+    # Download the Qodana action script once per checksum, verify it on every use
+    SCRIPT_PATH="$QODANA_DEPS_DIR/qodana-gitlab-$QODANA_SCRIPT_SHA256.js"
+
+    if [ ! -f "$SCRIPT_PATH" ] || [ "$(shasum -a 256 "$SCRIPT_PATH" | cut -d' ' -f1)" != "$QODANA_SCRIPT_SHA256" ]; then
+      echo "Downloading Qodana action script from $QODANA_SCRIPT_ARTIFACT_URL..."
+      mkdir -p "$QODANA_DEPS_DIR"
+      SCRIPT_TMP=$(mktemp "$QODANA_DEPS_DIR/.qodana-gitlab.XXXXXX")
+
+      if ! curl -fsSL "$QODANA_SCRIPT_ARTIFACT_URL" -o "$SCRIPT_TMP"; then
+        rm -f "$SCRIPT_TMP"
+        log-fatal "ERROR: Failed to download Qodana action script from $QODANA_SCRIPT_ARTIFACT_URL"
+      fi
+
+      actual_sha256=$(shasum -a 256 "$SCRIPT_TMP" | cut -d' ' -f1)
+      if [ "$actual_sha256" != "$QODANA_SCRIPT_SHA256" ]; then
+        rm -f "$SCRIPT_TMP"
+        log-fatal "ERROR: Checksum mismatch for $QODANA_SCRIPT_ARTIFACT_URL: expected $QODANA_SCRIPT_SHA256, got $actual_sha256"
+      fi
+
+      # mktemp creates the file readable by its owner only; jobs running as other users share the cache
+      chmod 644 "$SCRIPT_TMP"
+      # rename replaces the target atomically; a concurrent job can only have written the same verified content
+      mv -f "$SCRIPT_TMP" "$SCRIPT_PATH"
+      log-success "Qodana action script downloaded and verified"
+    fi
+
+    log "→ Running Qodana analysis..."
+    exec node "$SCRIPT_PATH"
+
+$[[ inputs.job-name ]]:
+  extends:
+    - ".qodana-scan:$[[ inputs.job-name ]]:upload-result:$[[ inputs.upload-result ]]:code-quality-report:$[[ inputs.code-quality-report ]]"
+    - ".qodana-scan:$[[ inputs.job-name ]]:use-caches:$[[ inputs.use-caches ]]"
+    - ".qodana-scan:$[[ inputs.job-name ]]:os:$[[ inputs.os ]]"
+    - ".qodana-scan:$[[ inputs.job-name ]]:os:$[[ inputs.os ]]:image:$[[ inputs.image ]]"
+  stage: $[[ inputs.stage ]]
+  variables:
+    QODANA_ARGS: $[[ inputs.args ]]
+    QODANA_RESULTS_DIR: $[[ inputs.results-dir ]]
+    QODANA_CACHE_DIR: $[[ inputs.cache-dir ]]
+    QODANA_UPLOAD_RESULT: $[[ inputs.upload-result ]]
+    QODANA_CODE_QUALITY_REPORT: $[[ inputs.code-quality-report ]]
+    QODANA_MR_MODE: $[[ inputs.mr-mode ]]
+    QODANA_PUSH_FIXES: $[[ inputs.push-fixes ]]
+    QODANA_COMMIT_MESSAGE: $[[ inputs.commit-message ]]
+    QODANA_POST_MR_COMMENT: $[[ inputs.post-mr-comment ]]
+    QODANA_USE_CACHES: $[[ inputs.use-caches ]]
+    # Filled in on publishing from JetBrains/qodana-action: the script pinned to a commit and its checksum.
+    # The same script on GitHub: https://github.com/JetBrains/qodana-action/blob/{{SCRIPT_REF}}/gitlab/dist/qodana-gitlab.js
+    QODANA_SCRIPT_ARTIFACT_URL: "{{SCRIPT_URL}}"
+    QODANA_SCRIPT_SHA256: "{{SCRIPT_SHA256}}"
+    QODANA_IMAGE_INPUT: $[[ inputs.image ]]
+    QODANA_DEPS_DIR: "$CI_BUILDS_DIR/.qodana-deps"
+    QODANA_RUNNER_OS: $[[ inputs.os ]]
+    QODANA_DOCKER: ""
+  rules:
+    # required for checkout in case Qodana works in merge request mode (reports issues that appeared only in that merge request)
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $QODANA_MR_MODE == "true"
+      variables:
+        GIT_DEPTH: 0
+    # run analysis in case of merge request
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # restrict branch analysis only to main/master and release branches
+    - if: $CI_COMMIT_BRANCH =~ /^releases/ || $CI_COMMIT_BRANCH == "master" || $CI_COMMIT_BRANCH == "main"
+      # mr-mode does not make any sense for branch analysis
+      variables:
+        QODANA_MR_MODE: false

@@ -1,0 +1,15 @@
+{
+  "name": "@qodana/gitlab-component",
+  "version": "1.0.0",
+  "private": true,
+  "author": "JetBrains",
+  "license": "Apache-2.0",
+  "scripts": {
+    "package": "esbuild src/publish-component.ts --platform=node --format=cjs --bundle --outfile=dist/publish-component.js",
+    "test": "jest --config jest.config.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JetBrains/qodana-action.git"
+  }
+}

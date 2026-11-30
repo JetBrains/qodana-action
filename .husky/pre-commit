@@ -5,20 +5,21 @@ staged="$(git diff --cached --name-only --diff-filter=ACMR)"
 
 # 1. Type-check all workspaces: they import common's sources, so a change in common
 #    can break any of them.
-echo "$staged" | grep -qE '^(common|scan|vsts|gitlab)/.*\.ts$' && npm run typecheck
+echo "$staged" | grep -qE '^(common|scan|vsts|gitlab|gitlab-component)/.*\.ts$' && npm run typecheck
 
 # 2. Lint: prettier --write + eslint --fix over all workspaces
-echo "$staged" | grep -qE '^(common|scan|vsts|gitlab)/.*\.ts$' && npm run lint
+echo "$staged" | grep -qE '^(common|scan|vsts|gitlab|gitlab-component)/.*\.ts$' && npm run lint
 
-# 3. Repackage bundles whose sources changed. Every bundle includes common (sources and cli.json).
+# 3. Repackage bundles whose sources changed. Every bundle but gitlab-component's includes common (sources and cli.json).
 echo "$staged" | grep -qE '^(common/src/|common/cli\.json$|scan/src/)'   && npm run -w scan   package
 echo "$staged" | grep -qE '^(common/src/|common/cli\.json$|vsts/src/)'   && npm run -w vsts   package
 echo "$staged" | grep -qE '^(common/src/|common/cli\.json$|gitlab/src/)' && npm run -w gitlab package
+echo "$staged" | grep -qE '^gitlab-component/src/' && npm run -w gitlab-component package
 
 # 4. Restage exactly what we may have touched:
 #    - the dist/ directories that esbuild just wrote
 #    - any files that were already staged (so prettier --write fixes land in the commit)
-git add scan/dist/ vsts/QodanaScan/ gitlab/dist/
+git add scan/dist/ vsts/QodanaScan/ gitlab/dist/ gitlab-component/dist/
 if [ -n "$staged" ]; then
   echo "$staged" | xargs git add --
 fi

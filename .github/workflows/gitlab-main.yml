@@ -1,0 +1,43 @@
+# Publishes gitlab-component/component/ to the main branch of the GitLab component project (gitlab.com/qodana/qodana).
+# Every run renders the current head of main, not the commit that triggered it, so any run, including a rerun,
+# publishes the latest state. See the GitLab section of CONTRIBUTING.md.
+name: 'GitLab component: main'
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'gitlab-component/component/**'
+      # the publisher
+      - 'gitlab-component/dist/**'
+      # the script, which bundles common/cli.json
+      - 'gitlab/dist/**'
+  workflow_dispatch:
+
+# never push concurrently; a pending run replaced by a newer one loses nothing, as each run renders the head of main
+concurrency:
+  group: gitlab-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: gitlab-component
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          # to find the last commit that changed gitlab/dist/qodana-gitlab.js
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - name: Publish to GitLab main
+        run: node gitlab-component/dist/publish-component.js main
+        env:
+          GITLAB_DEPLOY_KEY: ${{ secrets.GITLAB_DEPLOY_KEY }}
