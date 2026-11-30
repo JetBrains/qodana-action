@@ -176,6 +176,7 @@ function planRelease(release, renderedTree, state) {
 // src/publish-component.ts
 var GITLAB_HOST_KEY = "gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf";
 var GITLAB_PROJECT = "qodana/qodana";
+var GITLAB_DEV_PROJECT = "qodana/qodana-dev";
 var COMPONENT_DIR = "gitlab-component/component";
 var MAX_BUFFER = 64 * 1024 * 1024;
 function git(args, cwd) {
@@ -223,7 +224,11 @@ function renderComponent(scriptCommit, scriptRef, cachePrefix, version) {
   });
   return render(readTree(COMPONENT_DIR), values);
 }
-function withClone(action) {
+function cliVersion() {
+  const cli = JSON.parse(fs2.readFileSync("common/cli.json", "utf8"));
+  return cli.version;
+}
+function withClone(project, action) {
   const key = requiredEnv("GITLAB_DEPLOY_KEY");
   const tmp = fs2.mkdtempSync(path2.join(os.tmpdir(), "qodana-gitlab-"));
   try {
@@ -237,7 +242,7 @@ function withClone(action) {
 `);
     process.env.GIT_SSH_COMMAND = `ssh -i '${keyFile}' -o IdentitiesOnly=yes -o UserKnownHostsFile='${knownHosts}' -o StrictHostKeyChecking=yes`;
     const dir = path2.join(tmp, "project");
-    git(["clone", "-q", `git@gitlab.com:${GITLAB_PROJECT}.git`, dir]);
+    git(["clone", "-q", `git@gitlab.com:${project}.git`, dir]);
     git(["config", "user.name", "qodana-bot"], dir);
     git(["config", "user.email", "qodana-support@jetbrains.com"], dir);
     action(dir);
@@ -257,9 +262,8 @@ function publishMain() {
     );
   }
   const scriptCommit = git(["log", "-1", "--format=%H", "--", SCRIPT]);
-  const cli = JSON.parse(fs2.readFileSync("common/cli.json", "utf8"));
-  const files = renderComponent(scriptCommit, "main", "main", cli.version);
-  withClone((dir) => {
+  const files = renderComponent(scriptCommit, "main", "main", cliVersion());
+  withClone(GITLAB_PROJECT, (dir) => {
     replaceTree(dir, files);
     if (gitSucceeds(["diff", "--cached", "--quiet"], dir)) {
       console.log("main is up to date");
@@ -285,7 +289,7 @@ function publishRelease(tag) {
     minorVersion(release.version),
     release.version
   );
-  withClone((dir) => {
+  withClone(GITLAB_PROJECT, (dir) => {
     git(["fetch", "-q", "origin", "+refs/tags/*:refs/tags/*"], dir);
     const state = {
       releaseTree: resolve(`refs/tags/${release.tag}^{tree}`, dir),
@@ -314,14 +318,34 @@ function publishRelease(tag) {
     );
   });
 }
+function publishDev(branch) {
+  const commit = git(["rev-parse", "HEAD"]);
+  const files = renderComponent(commit, commit, "dev", cliVersion());
+  withClone(GITLAB_DEV_PROJECT, (dir) => {
+    replaceTree(dir, files);
+    git(
+      [
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        `Publish ${SCRIPT_REPOSITORY} ${branch} at ${commit}`
+      ],
+      dir
+    );
+    git(["push", "--force", "origin", `HEAD:refs/heads/dev/${branch}`], dir);
+  });
+}
 function main(args) {
   if (args.length === 1 && args[0] === "main") {
     publishMain();
   } else if (args.length === 2 && args[0] === "release") {
     publishRelease(args[1]);
+  } else if (args.length === 2 && args[0] === "dev" && args[1] !== "") {
+    publishDev(args[1]);
   } else {
     throw new Error(
-      "Usage: publish-component main | publish-component release vX.Y.Z"
+      "Usage: publish-component main | publish-component release vX.Y.Z | publish-component dev <branch>"
     );
   }
 }

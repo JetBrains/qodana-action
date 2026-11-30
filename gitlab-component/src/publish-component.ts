@@ -14,15 +14,17 @@
  * limitations under the License.
  */
 
-// Publishes gitlab-component/component/ to its GitLab project. Bundled into the committed
-// gitlab-component/dist/publish-component.js and run from the repository root by .github/workflows/gitlab-main.yml
-// and .github/workflows/release.yml, with plain `node` and no npm dependencies:
+// Publishes gitlab-component/component/ to its GitLab projects. Bundled into the committed
+// gitlab-component/dist/publish-component.js and run from the repository root by .github/workflows/gitlab-main.yml,
+// .github/workflows/release.yml and .github/workflows/node.yml, with plain `node` and no npm dependencies:
 //
 //   node gitlab-component/dist/publish-component.js main            render the checked-out main, push it to main
 //   node gitlab-component/dist/publish-component.js release vX.Y.Z  render the checked-out tag, push the tags vX.Y.Z and vX.Y
+//   node gitlab-component/dist/publish-component.js dev <branch>    render the checked-out commit, force-push it to
+//                                                                   dev/<branch> of the dev project
 //
 // Environment:
-//   GITLAB_DEPLOY_KEY  private SSH key of a deploy key with write access to the GitLab project
+//   GITLAB_DEPLOY_KEY  private SSH key of a deploy key with write access to the GitLab project of the mode
 //
 // The decisions are in publish.ts; this file only runs git. See the GitLab section of CONTRIBUTING.md.
 
@@ -45,6 +47,8 @@ import {
 const GITLAB_HOST_KEY =
   'gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf'
 const GITLAB_PROJECT = 'qodana/qodana'
+// for testing the component of a branch before it is merged; never used by the docs
+const GITLAB_DEV_PROJECT = 'qodana/qodana-dev'
 const COMPONENT_DIR = 'gitlab-component/component'
 // qodana-gitlab.js alone is larger than the 1 MiB default
 const MAX_BUFFER = 64 * 1024 * 1024
@@ -108,8 +112,15 @@ function renderComponent(
   return render(readTree(COMPONENT_DIR), values)
 }
 
-/** Clones the GitLab project into a temporary directory, runs `action` in it, and deletes the directory. */
-function withClone(action: (dir: string) => void): void {
+function cliVersion(): string {
+  const cli = JSON.parse(fs.readFileSync('common/cli.json', 'utf8')) as {
+    version: string
+  }
+  return cli.version
+}
+
+/** Clones the GitLab `project` into a temporary directory, runs `action` in it, and deletes the directory. */
+function withClone(project: string, action: (dir: string) => void): void {
   const key = requiredEnv('GITLAB_DEPLOY_KEY')
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qodana-gitlab-'))
   try {
@@ -123,7 +134,7 @@ function withClone(action: (dir: string) => void): void {
     process.env.GIT_SSH_COMMAND = `ssh -i '${keyFile}' -o IdentitiesOnly=yes -o UserKnownHostsFile='${knownHosts}' -o StrictHostKeyChecking=yes`
 
     const dir = path.join(tmp, 'project')
-    git(['clone', '-q', `git@gitlab.com:${GITLAB_PROJECT}.git`, dir])
+    git(['clone', '-q', `git@gitlab.com:${project}.git`, dir])
     // the identity node.yml uses for its commits
     git(['config', 'user.name', 'qodana-bot'], dir)
     git(['config', 'user.email', 'qodana-support@jetbrains.com'], dir)
@@ -152,12 +163,9 @@ function publishMain(): void {
   }
   // the last commit that changed the script, so unrelated commits leave the rendered component unchanged
   const scriptCommit = git(['log', '-1', '--format=%H', '--', SCRIPT])
-  const cli = JSON.parse(fs.readFileSync('common/cli.json', 'utf8')) as {
-    version: string
-  }
-  const files = renderComponent(scriptCommit, 'main', 'main', cli.version)
+  const files = renderComponent(scriptCommit, 'main', 'main', cliVersion())
 
-  withClone(dir => {
+  withClone(GITLAB_PROJECT, dir => {
     replaceTree(dir, files)
     if (gitSucceeds(['diff', '--cached', '--quiet'], dir)) {
       console.log('main is up to date')
@@ -185,7 +193,7 @@ function publishRelease(tag: string): void {
     release.version
   )
 
-  withClone(dir => {
+  withClone(GITLAB_PROJECT, dir => {
     // tags of earlier releases point to commits that are on no branch, so clone doesn't fetch them
     git(['fetch', '-q', 'origin', '+refs/tags/*:refs/tags/*'], dir)
     const state = {
@@ -218,14 +226,40 @@ function publishRelease(tag: string): void {
   })
 }
 
+function publishDev(branch: string): void {
+  // the checked-out commit itself, so no history is needed; the job checks out the head of the branch,
+  // not the merge commit of a pull request, which GitHub may delete
+  const commit = git(['rev-parse', 'HEAD'])
+  // the cache stores scripts by their SHA-256, so all dev branches can share it
+  const files = renderComponent(commit, commit, 'dev', cliVersion())
+
+  withClone(GITLAB_DEV_PROJECT, dir => {
+    // on top of main of the dev project, replacing whatever the branch had
+    replaceTree(dir, files)
+    git(
+      [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        `Publish ${SCRIPT_REPOSITORY} ${branch} at ${commit}`
+      ],
+      dir
+    )
+    git(['push', '--force', 'origin', `HEAD:refs/heads/dev/${branch}`], dir)
+  })
+}
+
 function main(args: string[]): void {
   if (args.length === 1 && args[0] === 'main') {
     publishMain()
   } else if (args.length === 2 && args[0] === 'release') {
     publishRelease(args[1])
+  } else if (args.length === 2 && args[0] === 'dev' && args[1] !== '') {
+    publishDev(args[1])
   } else {
     throw new Error(
-      'Usage: publish-component main | publish-component release vX.Y.Z'
+      'Usage: publish-component main | publish-component release vX.Y.Z | publish-component dev <branch>'
     )
   }
 }
