@@ -54,7 +54,7 @@
   },
   "repository": {
     "type": "git",
-    "uri": "https://github.com/JetBrains/qodana-action"
+    "url": "git+https://github.com/JetBrains/qodana-action.git"
   },
   "files": [
     {

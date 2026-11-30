@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/JetBrains/qodana-cli.git"
+    "url": "git+https://github.com/JetBrains/qodana-action.git"
   },
   "scripts": {
     "lint": "eslint --fix . && prettier --write \"**/*.ts\"",
