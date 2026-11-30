@@ -36,7 +36,8 @@ npm install
 ```
 
 The TypeScript code lives in npm workspaces: `common` (the `@qodana/ci-common` package shared by the others),
-`scan` (GitHub action), `vsts` (Azure extension) and `gitlab` (GitLab CI component).
+`scan` (GitHub action), `vsts` (Azure extension), `gitlab` (the script of the GitLab CI component) and
+`gitlab-component` (the GitLab CI component and its publisher).
 `tsc` only type-checks the code; [esbuild](https://esbuild.github.io/) bundles the sources of each extension into a single file.
 
 Run from the repository root:
@@ -45,7 +46,7 @@ Run from the repository root:
 npm run typecheck   # type-check all workspaces, tests included
 npm run lint        # format with Prettier and lint with ESLint
 npm run test        # run the tests of all workspaces
-npm run package     # bundle scan/dist, vsts/QodanaScan and gitlab/dist
+npm run package     # bundle scan/dist, vsts/QodanaScan, gitlab/dist and gitlab-component/dist
 npm run all         # all of the above
 ```
 
@@ -76,6 +77,74 @@ cd src
 ```
 
 There are no tests to check or run locally, so just push your changes to the pull request, they will be run on CircleCI automatically.
+
+### GitLab CI component
+
+The component published at [gitlab.com/qodana/qodana](https://gitlab.com/qodana/qodana) is developed here:
+
+- [gitlab/](gitlab) (workspace `gitlab`) is the script the component downloads and runs
+  (`gitlab/dist/qodana-gitlab.js`).
+- [gitlab-component/](gitlab-component) (workspace `gitlab-component`) is the component and its publisher, independent
+  of the script's code:
+  - [component/](gitlab-component/component) is the full content of the GitLab project. The project is pure output:
+    every publish replaces its whole tree, so never edit it on GitLab.
+  - [src/](gitlab-component/src) renders and publishes the component. It is bundled into the committed
+    `gitlab-component/dist/publish-component.js`, so the publishing jobs need no `npm ci`. The decisions
+    (placeholder values, which tags to push) are in [publish.ts](gitlab-component/src/publish.ts).
+
+Files in `gitlab-component/component/` contain `{{NAME}}` placeholders, filled in on publishing:
+
+| Placeholder         | Published to `main`                                         | Published as a release `vX.Y.Z`    |
+|---------------------|-------------------------------------------------------------|------------------------------------|
+| `{{SCRIPT_URL}}`    | `qodana-gitlab.js` at the last commit that changed it       | `qodana-gitlab.js` at the tag      |
+| `{{SCRIPT_SHA256}}` | its SHA-256, verified by the component before running it    | the same                           |
+| `{{SCRIPT_REF}}`    | `main`, for a link to the script on GitHub                  | the tag `vX.Y.Z`, for the same link |
+| `{{CACHE_PREFIX}}`  | `main`                                                      | `X.Y`                              |
+| `{{VERSION}}`       | `version` in [common/cli.json](common/cli.json)             | `X.Y.Z` from the tag               |
+| `{{MINOR_VERSION}}` | `X.Y` of `{{VERSION}}`                                      | `X.Y`                              |
+
+Rendering is strict: a placeholder without a value, a value no file uses, or braces left after rendering fail the
+publishing job and the tests. A new placeholder needs a value in
+`componentValues` in [publish.ts](gitlab-component/src/publish.ts). Versions in `gitlab-component/component/` must
+come from placeholders: the CLI update (`common/update-cli.js`) does not touch `gitlab-component/`.
+
+A pull request that changes `gitlab/` or `gitlab-component/` cannot be merged until its author ticks the **Required** item of the pull
+request template, confirming that the component inputs, the default configuration and the docs are up to date
+(the `gitlab-checklist` check; pull requests opened by bots are exempt). To pass the check, edit the pull request
+description.
+
+#### Publishing
+
+- **`main`**: every push to `main` that changes `gitlab-component/component/`, `gitlab-component/dist/` or
+  `gitlab/dist/` runs
+  [`GitLab component: main`](.github/workflows/gitlab-main.yml), which renders the current head of `main` and pushes it
+  to `main` of the GitLab project. Every run publishes the latest state in the main branch to avoid publishing outdated
+  script.
+- **Release**: the `gitlab` job of [`Release`](.github/workflows/release.yml) renders the tagged commit and pushes the
+  tags `vX.Y.Z` and `vX.Y` to the GitLab project in one atomic push. `vX.Y.Z` is never overwritten: a rerun with the
+  same content does nothing, different content fails. `vX.Y` moves to every new release. A patch older than an
+  already published one of its line fails.
+
+#### Access to the GitLab project
+
+The jobs push over SSH with a deploy key of the GitLab project:
+
+- the private key is the `GITLAB_DEPLOY_KEY` secret of the `gitlab-component` environment of this repository,
+  whose deployment rules allow only `main` and `v*` tags;
+- the deploy key (with write access) is created and can be obtained or replaced by an administrator of the
+  [qodana](https://gitlab.com/qodana) group on GitLab;
+- a deploy key is bound to the account that created it: GitLab rejects it if the account is blocked, and pushes to
+  the protected `main` and `v*.*.*` tags fail if the account is no longer a member of the project.
+  Replace the key before removing its creator from the group.
+
+Protection rules of the GitLab project:
+
+- branch `main`: allowed to push — the deploy key only;
+- tags `v*.*.*`: allowed to create — the deploy key. The moving `vX.Y` tags stay unprotected, as GitLab never
+  updates a protected tag.
+
+Releases before this automation were made by hand, each as a tag and a branch of the same name `vX.Y`. The branches
+are kept as history.
 
 ### Gradle plugin
 
@@ -151,11 +220,12 @@ git tag -a vX.X.X -m "vX.X.X" && git push origin vX.X.X
 And [our GitHub Actions job `Release`](https://github.com/JetBrains/qodana-action/actions/workflows/release.yml) will do the rest.
 There's **no need to cherry-pick** any commits to any branch in the repository as it shall be done automatically (e.g., v2026.3.1 release would trigger v2026.3 branch update).
 
-Note that Gradle, GitHub action, CircleCI orb and Azure extension are always released together. 
+Note that Gradle, GitHub action, CircleCI orb, Azure extension and GitLab CI component are always released together. 
 The release will be published to:
 
 - [GitHub Marketplace](https://github.com/marketplace/actions/qodana-scan)
 - [Azure DevOps Marketplace](https://marketplace.visualstudio.com/items?itemName=JetBrains.qodana)
 - [CircleCI Orb Registry](https://circleci.com/developer/orbs/orb/jetbrains/qodana)
 - [Gradle Plugin Portal](https://plugins.gradle.org/plugin/org.jetbrains.qodana)
+- [GitLab](https://gitlab.com/qodana/qodana) (see [GitLab CI component](#gitlab-ci-component))
 - [Space Packages JAR](https://jetbrains.team/p/sa/packages/maven/maven-public/org.jetbrains.qodana/cli) (so an update for other extensions can be handled by `dependabot`, [an example](https://github.com/JetBrains/qodana-teamcity/pull/1))

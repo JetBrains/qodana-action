@@ -195,7 +195,8 @@ function updateVersions(latestVersion, currentVersion) {
 function replaceStringsInProject(newString, oldString) {
     process.env.LC_ALL = "C";
     const isMacOS = process.platform === "darwin";
-    const command = `cd .. && find . -type f -not -path "./${checksumsKtPath}" -exec sed -i${isMacOS ? " ''" : ""} 's/${oldString}/${newString}/g' {} +`;
+    // gitlab-component gets its versions only from rendering on publish, and its tests pin versions (see CONTRIBUTING.md)
+    const command = `cd .. && find . -type f -not -path "./${checksumsKtPath}" -not -path "./gitlab-component/*" -exec sed -i${isMacOS ? " ''" : ""} 's/${oldString}/${newString}/g' {} +`;
     console.log("Running command:", command);
     execSync(command, {shell: "/bin/bash"});
 }
