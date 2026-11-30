@@ -19,4 +19,6 @@ echo "$staged" | grep -qE '^(common/src/|common/cli\.json$|gitlab/src/)' && npm 
 #    - the dist/ directories that esbuild just wrote
 #    - any files that were already staged (so prettier --write fixes land in the commit)
 git add scan/dist/ vsts/QodanaScan/ gitlab/dist/
-[ -n "$staged" ] && echo "$staged" | xargs git add --
+if [ -n "$staged" ]; then
+  echo "$staged" | xargs git add --
+fi
