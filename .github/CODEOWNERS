@@ -19,14 +19,15 @@
 
 # This file itself is owned by members who are assigned the Project Admin role in this project.
 
-.circleci/ @tiulpin
-.github/ @tiulpin
-common/ @tiulpin
-orb/ @tiulpin
-vsts/ @tiulpin
+.circleci/ @AndreiIurko
+.github/ @AndreiIurko
+common/ @AndreiIurko
+orb/ @AndreiIurko
+vsts/ @AndreiIurko
 gitlab/ @AndreiIurko
-scan/ @tiulpin
-*.yml @tiulpin
-*.yaml @tiulpin
+gitlab-component/ @AndreiIurko
+scan/ @AndreiIurko
+*.yml @AndreiIurko
+*.yaml @AndreiIurko
 gradle/ @JetBrains/qodana-developers
 plugin/ @JetBrains/qodana-developers
