@@ -37,14 +37,14 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 var version, checksum;
 var init_cli = __esm({
   "../common/cli.json"() {
-    version = "2026.1.3";
+    version = "2026.1.4";
     checksum = {
-      windows_x86_64: "effb5a9b7ab95eb2c51c838e208f6f2c59b5fa3ff6325d044184a716510ee182",
-      linux_arm64: "e1645353d591cc0d33bafe43fd8cece7a23d8324dda62683272dd68e8843cc49",
-      darwin_arm64: "70c0964bedebf08c1c57ddd431f2c4d45bc777c60c16719737083e99bf822051",
-      darwin_x86_64: "1ea41b8238376bda82cd51b610cf7826838911bc4343e5715e8b8af7f092f4a8",
-      windows_arm64: "a6795d2bbb665a3cd871bff2558aefc1a8c32f552527b738a7a5b8bb9abe0e77",
-      linux_x86_64: "fbe441019cb0696a40669a5e3ba606474696b355befd886c07d515b5b55c6d8d"
+      windows_x86_64: "bd46fa532c076bcbc13326ba86ca3f2fd0fc7d99705f6084532e0f7508140bda",
+      linux_arm64: "55a2b369fffa49a0532166d3828ebba22e81fa74c3ae9a9599eec68bee09d754",
+      darwin_arm64: "243624e6d20cec46e5d5c8a79865f1f21ae83e94b1871f3820c3fcee4c732097",
+      darwin_x86_64: "bb2be808d22eff652b2a7d80807a921ef129f2c086e596fa66f5c6becd04fbc3",
+      windows_arm64: "1d1b3b4989711f00ab9dc0af803cd78fcfdb8d2c3537b8c9e3b7f96da158d01a",
+      linux_x86_64: "0c01cd948b68212717dafb26bf9fab1fe16a701fed7163fe2da28ba6e12cfd53"
     };
   }
 });
