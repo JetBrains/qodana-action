@@ -91,7 +91,7 @@ so that the job will upload the files as the job artifacts:
 
 \`\`\`yaml
         include:
-          - component: $CI_SERVER_FQDN/qodana/qodana/qodana-gitlab-ci@v2026.3.2
+          - component: $CI_SERVER_FQDN/qodana/qodana/qodana-gitlab-ci@v2026.3.3
             inputs:
               upload-result: true
 \`\`\`

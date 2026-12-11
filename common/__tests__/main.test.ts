@@ -619,7 +619,7 @@ describe('getNightlyTag', () => {
   })
 
   test('rejects versions that do not match the nightly tag format', async () => {
-    for (const version of ['2026.3.2', '2026', 'v2026.3', '2026.3-rc']) {
+    for (const version of ['2026.3.3', '2026', 'v2026.3', '2026.3-rc']) {
       await expect(getNightlyTag(version)).rejects.toThrow(
         'Invalid nightly version'
       )
