@@ -53,12 +53,12 @@ steps:
       name: Qodana Scan
       command: |
         set -e
-        QODANA_SHA_256=33fdf7496c9ee33c82f9aa7a880fa60686073efd4a902a84a26176ce69df84f8
-        CLI_DIRECTORY=/tmp/cache/qodana-cli/2026.2.5
+        QODANA_SHA_256=b07eade3ef29d7695dd5a3124e723a336c92c66216120d7433fe225ab35bab8d
+        CLI_DIRECTORY=/tmp/cache/qodana-cli/2026.2.6
         mkdir -p $CLI_DIRECTORY
         if [[ ! -x "$CLI_DIRECTORY/qodana" ]]; then
           curl -fsSL https://jb.gg/qodana-cli/install | bash -s -- \
-          v2026.2.5 $CLI_DIRECTORY \
+          v2026.2.6 $CLI_DIRECTORY \
           1> /dev/null
         fi
         echo "$QODANA_SHA_256 $CLI_DIRECTORY/qodana" | sha256sum -c
