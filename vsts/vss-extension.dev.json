@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "qodana-dev",
   "name": "Qodana (Dev)",
-  "version": "2026.1.57",
+  "version": "2026.1.68",
   "publisher": "JetBrains",
   "targets": [
     {
