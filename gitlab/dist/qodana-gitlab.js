@@ -33666,14 +33666,14 @@ var require_adm_zip = __commonJS({
 var fs5 = __toESM(require("fs"));
 
 // ../common/cli.json
-var version = "2026.3.3";
+var version = "2026.3.4";
 var checksum = {
-  windows_x86_64: "637bcc2ce97e305d074d74c38e436741ce394af02f2ed177994b278c84e535a1",
-  linux_arm64: "e22d5331aa8f7f237ca36261fb39905862d727cd680711ad633f134aa70d4417",
-  darwin_arm64: "746453a530962a9cd1b41357397c9a5eaa37afe4a48f2fa4359a60faf36c6efb",
-  darwin_x86_64: "4b2b95ae4ce6ec4c587f08b2028c169f606df833d59d02140a96a175aae49423",
-  windows_arm64: "28a2c517a147edfe41f503bbac1c556405a3c70b91f5f82491796d7f2aa8cd50",
-  linux_x86_64: "ff11e085677c62441c70f52d40537f2ec30f3c53786debc3ae71f8f1921bfbaf"
+  windows_x86_64: "2595834d20f9828ed9aebfa2f0040d1b5a59b40bb2db3f507520bee01f0fd993",
+  linux_arm64: "2b6ad51876d9cdd5b72f3312a990314c2ee020bac16c6de1c67c2f4afa2e55d4",
+  darwin_arm64: "8a17b6cdb9472ae03b811a647efea0c6f77242529ef2bb56b2129c7fb640fe4d",
+  darwin_x86_64: "3e4377ef50c620e3c65e72ecfa2cc28c3b105abc413c82565d4690d18d8a1117",
+  windows_arm64: "b1cbc91f15c7faf5cb0f1ce9d290b640ec866b2de2a6f935a84a15793b5dd4e0",
+  linux_x86_64: "1e44b08a7dee25a0140bc334a12ca4456b29e01b903982befd88cea315aca5e5"
 };
 
 // ../common/src/qodana.ts
