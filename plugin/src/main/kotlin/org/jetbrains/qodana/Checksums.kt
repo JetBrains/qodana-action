@@ -258,5 +258,13 @@ val CHECKSUMS = mapOf(
         "linux_arm64" to "c1fba1d41ef72dda0b1b444ac3e5b492cd40f59ad95c9215817416beed70e9dd",
         "darwin_x86_64" to "ef24482f56bb9eaa209664c0a329344e9aebe86b932553b8d0ed7cee9b2c44f5",
         "darwin_arm64" to "a41c3b283368722a675d605417cdf81057acbe832ae24012b642c4471596e84c"
+    ),
+    "2026.2.7" to mapOf(
+        "windows_x86_64" to "4c502e6c8eef0c5915fcbb938d8ad8e67d114a6c5febdf23eaa400e63a69aaf2",
+        "windows_arm64" to "c6044eadfba6d7ac01fbee6dff5781a5e76bf549ab819a86f7eae861c7bf5d09",
+        "linux_x86_64" to "9f47db7abb7bc8962e61dd914562fbfb5c8b636c64e11f5c8f30267a28490aa3",
+        "linux_arm64" to "5e58c76b52216faf0cd6aebd1841db9712f27369972ce65e44e2e40eb50675fe",
+        "darwin_x86_64" to "f9994b96fcc2758b57d848271c1ec4047433397dc3936284bf9cde1229553bf7",
+        "darwin_arm64" to "aa7d7dc271a9ee7163a03ef5dcb6e75e3ce83be6c0c01e5b2e5d8be457dc0c8e"
     )
 )

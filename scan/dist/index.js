@@ -20467,14 +20467,14 @@ Support boolean input list: \`true | True | TRUE | false | False | FALSE\``);
 var version, checksum;
 var init_cli = __esm({
   "../common/cli.json"() {
-    version = "2026.2.6";
+    version = "2026.2.7";
     checksum = {
-      windows_x86_64: "25d286a87649320dc4ce43898c386bd3ae992e950a4530a073b2ba17524d44cd",
-      linux_arm64: "b92d2e501205d94d61fa2a5bcd7aab012edc993e96e7c6b6aa3a3f5c3a739dc4",
-      darwin_arm64: "bedac06c72d00c1fe61384192c11cac0364cd40cd5eb4f001fc52fc9b4b1c0d7",
-      darwin_x86_64: "694d61ee91add0928e0a9d6c5c31df6ca94287785f7c8ac3991a356b45875634",
-      windows_arm64: "f1ad14d4793bb8f4a814c5ac66c928ed0b425772c756876a735c59c5ae4c7915",
-      linux_x86_64: "5ef146d6692f87bf9bf8e195fbcaeec8c6addceaf4d092693f31b85b005de486"
+      windows_x86_64: "7f02f363f5ff16ea0309ad6bf1ce03eae73d7cf8147b05423e90bba5b6401c56",
+      linux_arm64: "1bca8b49ce09ad44161088e547e6c10b65a8ac5b15cc7cf515d8bdf183ba5841",
+      darwin_arm64: "c530d582fd8c5ab65a836c1af650970977290fc7c9f7b686c1d62b26e90144d8",
+      darwin_x86_64: "cf2fd181d85466ba534226762d9ae04ec71981f73265425d82d34c480149320c",
+      windows_arm64: "f38d82eac350f9bcdf7addc6f9f2886685b80edad40e20b4971a1aab6f29bc28",
+      linux_x86_64: "36d606b43a0203653f0ff39967a9aa959e0811d19e431dd32d21e51292061854"
     };
   }
 });
